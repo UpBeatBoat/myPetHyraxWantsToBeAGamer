@@ -10,7 +10,18 @@ struct NODE
 {
 	CVector pos;		  // 2D position of the node 
 	list<CONNECTION> conlist;	  // list of connections 
-	bool enabled;
+	bool enabled;	// whether node is used or not
+
+	// variables for Dijkstra's
+	float costSoFar;
+	int nConnection;
+	bool open, closed;
+};
+
+struct WALL
+{
+	bool isMoveable;	// whether this wall can move or not
+	vector<CVector> tiles;	// which tiles belong to this wall
 };
 
 class CMyGame : public CGame
@@ -23,6 +34,11 @@ class CMyGame : public CGame
 
 	vector<NODE> m_graph;
 	list<CVector> m_waypoints;
+
+	bool movingWall;
+	int selectedWall;
+	CSprite* wallSprite;
+	vector<WALL> wallList;
 
 public:
 	CMyGame(void);
