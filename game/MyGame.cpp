@@ -21,17 +21,17 @@
 */
 
 
-char* CMyGame::m_tileLayout[12] =
+char CMyGame::m_tileLayout[12][21] =
 {
 	// each tile is 64x64 pixels
 	"XXXXXXXXXXXXXXXXXXXX",
 	"X                  X",
-	"X      XX          X",
+	"X      XXX         X",
 	"X                  X",
 	"X                  X",
 	"X                  X",
 	"X                  X",
-	"X                  X",
+	"X           X      X",
 	"X           X      X",
 	"X           X      X",
 	"X                  X",
@@ -190,62 +190,106 @@ void CMyGame::OnInitialize()
 			if (m_tileLayout[y][x] == ' ')
 				continue;
 
-			if (x > 0 && x < 19 && y>0 && y < 12)
+			int nTile = 5;
+			bool hasEmptyNeighbour = false;
+
+			// check tile below
+			if (y > 0 && m_tileLayout[y - 1][x] == ' ')
 			{
-				wallList.push_back(WALL{ true,{CVector(x,y)}});
+				nTile -= 3;
+				hasEmptyNeighbour = true;
 			}
-			else
+			
+			// check tile above
+			if (y < 11 && m_tileLayout[y + 1][x] == ' ')
 			{
-				wallList.push_back(WALL{ false,{CVector(x,y)}});
+				nTile += 3;
+				hasEmptyNeighbour = true;
 			}
 
-			int nTile = 5;
-			if (y > 0 && m_tileLayout[y - 1][x] == ' ') nTile -= 3;
-			if (y < 11 && m_tileLayout[y + 1][x] == ' ') nTile += 3;
-			if (x > 0 && m_tileLayout[y][x - 1] == ' ') nTile--;
-			if (x < 20 && m_tileLayout[y][x + 1] == ' ') nTile++;
-			if (nTile == 5 && x > 0 && y > 0 && m_tileLayout[y - 1][x - 1] == ' ') nTile = 14;
-			if (nTile == 5 && x < 20 && y > 0 && m_tileLayout[y - 1][x + 1] == ' ') nTile = 13;
-			if (nTile == 5 && x > 0 && y < 11 && m_tileLayout[y + 1][x - 1] == ' ') nTile = 11;
-			if (nTile == 5 && x < 20 && y < 11 && m_tileLayout[y + 1][x + 1] == ' ') nTile = 10;
+			// check tile left
+			if (x > 0 && m_tileLayout[y][x - 1] == ' ')
+			{
+				nTile--;
+				hasEmptyNeighbour = true;
+			}
+
+			// check tile right
+			if (x < 19 && m_tileLayout[y][x + 1] == ' ')
+			{
+				nTile++;
+				hasEmptyNeighbour = true;
+			}
+
+			// only check diagonals if neighbouring tiles are walls
+			if (nTile == 5 && !hasEmptyNeighbour)
+			{
+				if (nTile == 5 && x > 0 && y > 0 && m_tileLayout[y - 1][x - 1] == ' ') nTile = 14;
+				if (nTile == 5 && x < 19 && y > 0 && m_tileLayout[y - 1][x + 1] == ' ') nTile = 13;
+				if (nTile == 5 && x > 0 && y < 11 && m_tileLayout[y + 1][x - 1] == ' ') nTile = 11;
+				if (nTile == 5 && x < 19 && y < 11 && m_tileLayout[y + 1][x + 1] == ' ') nTile = 10;
+			}
 			
 			nTile--;
 			m_tiles.push_back(new CSprite(x * 64.f + 32.f, y * 64.f + 32.f, new CGraphics("tiles.png", 3, 5, nTile % 3, nTile / 3), 0));
 		}
 
-	// set which tiles are part of the walls, by searching walls within the initial tile map and grouping moveable walls that start next to each other
-	for (WALL w : wallList)
-	{
-		// ignore if wall is not moveable
-		if (w.isMoveable == false)
-			continue;
+	// Creating my WALL structs
 
-		// find x and y of tile in the tile layout
-		int x = w.tiles[0].GetX();
-		int y = w.tiles[0].GetY();
+	// check which tiles I've already visited, so that I don't create multiple wall structs for the same wall/have overlapping tile info for my walls
+	bool visited[12][20] = {};
+	// dx and dy represent movement in the directions up, down, left, right
+	int dx[] = { 0, 0, -1, 1 };
+	int dy[] = { 1, -1, 0, 0 };
 
-		// find another wall
-		for (WALL n : wallList)
+	for (int y = 0; y<12; y++)
+		for (int x = 0; x < 20; x++)
 		{
-			// ignore if wall is not moveable
-			if (n.isMoveable == false)
+			// ignore empty or unvisited tiles
+			if (m_tileLayout[y][x] == ' ' || visited[y][x])
 				continue;
 
-			// ignore if wall is the same as the other wall
-			if (n.tiles[0] == w.tiles[0])
-				continue;
+			// create new wall
+			WALL newWall;
 
-			// find x and y of tile in the tile layout
-			int nx = n.tiles[0].GetX();
-			int ny = n.tiles[0].GetY();
+			// mark this tile as visited
+			visited[y][x] = true;
 
-			// if wall is next to the other wall, add it to that walls tiles
-			if ((y==ny && (nx == x + 1 || nx == x - 1)) || (x==nx && (ny == y+1 || ny == y-1)))
+			// prepare to start finding all tiles connected to this wall
+			//  using a floodfill type of searching to find all connected tiles
+			vector<CVector> pending;	// this vector stores the tiles that we need to check the tiles around, to find connecting tiles for the wall
+			pending.push_back(CVector(x, y));
+
+			// search for connected wall tiles
+			for (int i = 0; i < pending.size(); i++)
 			{
-				w.tiles.push_back(n.tiles[0]);
+				CVector current = pending[i];	// the current tile in my pending list that we need to check for connecting tiles
+				newWall.tiles.push_back(current);	// add this current tile to the walls list of tiles
+
+				// check tiles in all directions
+				for (int d = 0; d < 4; d++)
+				{
+					// nx and ny are the x and y for each direction
+					int nx = current.GetX() + dx[d];
+					int ny = current.GetY() + dy[d];
+
+					// check boundaries to prevent trying to access a tile outside the tilemap or the unmoveable outer walls
+					if (nx <= 0 || nx >= 19 || ny <= 0 || ny >= 11)
+						continue;
+
+					// if the tile in that direction is empty or has been visited already, then ignore it and check next direction
+					if (m_tileLayout[ny][nx] == ' ' || visited[ny][nx])
+						continue;
+
+					// mark this tile as visited and add it to the pending list to search the tiles around this one
+					visited[ny][nx] = true;
+					pending.push_back(CVector(nx, ny));
+				}
 			}
+
+			// Wall has been completed, so now add it to our wall list
+			wallList.push_back(newWall);
 		}
-	}
 }
 
 bool PathFind(vector<NODE>& graph, int nStart, int nGoal, vector<int>& path)
@@ -330,6 +374,53 @@ bool PathFind(vector<NODE>& graph, int nStart, int nGoal, vector<int>& path)
 	return true;
 }
 
+void CMyGame::UpdatePathfinding()
+{
+	CVector v = m_pumpkin.GetPos();
+
+	// find the first node: the closest to the NPC
+	vector<NODE>::iterator iFirst = min_element(m_graph.begin(), m_graph.end(), [this](NODE& n1, NODE& n2)->bool {
+
+		// if a node is disabled, it loses the comparison
+		if (!n1.enabled) return false;
+		if (!n2.enabled) return true;
+
+		return Distance(n1.pos, m_npc.GetPos()) < Distance(n2.pos, m_npc.GetPos());
+		});
+	int nFirst = iFirst - m_graph.begin();
+
+	// find the last node: the closest to the destination
+	vector<NODE>::iterator iLast = min_element(m_graph.begin(), m_graph.end(), [v](NODE& n1, NODE& n2)->bool {
+
+		// if a node is disabled, it loses the comparison
+		if (!n1.enabled) return false;
+		if (!n2.enabled) return true;
+
+		return Distance(n1.pos, v) < Distance(n2.pos, v);
+		});
+	int nLast = iLast - m_graph.begin();
+
+	// check if both iLast and IFirst are enabled
+	if (!iFirst->enabled && !iLast->enabled)
+		return;
+
+
+	// remove the current way points and reset the NPC
+	if (!m_waypoints.empty())
+	{
+		m_waypoints.clear();
+		m_npc.SetVelocity(0, 0);
+	}
+
+	// call the path finding algorithm to complete the waypoints
+	vector<int> path;
+	if (PathFind(m_graph, nFirst, nLast, path))
+	{
+		for (int i : path)
+			m_waypoints.push_back(m_graph[i].pos);
+		m_waypoints.push_back(v);
+	}
+}
 
 // called when a new game is requested (e.g. when F2 pressed)
 // use this function to prepare a menu or a welcome screen
@@ -384,61 +475,154 @@ void CMyGame::OnMouseMove(Uint16 x,Uint16 y,Sint16 relx,Sint16 rely,bool bLeft,b
 {
 	CVector mouseTile(x/64, y/64);
 	CVector moveAmount;
-	bool legalMove = false;
+	CVector desiredOffset;
 
-	// check if you're moving a wall
-	if (movingWall)
+	// check if you're moving a wall or not
+	if (!movingWall)
+		return;
+
+	desiredOffset = mouseTile - clickedWallTile;
+
+	moveAmount = desiredOffset - currentOffset;
+
+	if (moveAmount == CVector(0, 0))
+		return;
+
+	// start by setting legalMove to true, if anything stops us from moving there, set this to false (used later to check if I can move the wall or not)
+	bool legalMove = true;
+
+	// Go through every tile in the wall I'm moving, to see if where that wall would end up is illegal or not
+	for (const CVector& t : wallList[selectedWall].tiles)
 	{
-		// start by setting legalMove to true, if anything stops us from moving there, set this to false (used later to check if I can move the wall or not)
-		legalMove = true;
-		moveAmount = mouseTile - wallList[selectedWall].tiles[0];	// the amount the wall should move
+		int newX = t.GetX() + moveAmount.GetX();
+		int newY = t.GetY() + moveAmount.GetY();
 
-		// Go through every tile in the wall I'm moving, to see if where that wall would end up is illegal or not
-		for (CVector t : wallList[selectedWall].tiles)
+		// check if new position is outside of tilemap, or one of the outer tiles part of the non moveable walls
+		if (newX <= 0 || newX >= 19 || newY <= 0 || newY >= 11)
 		{
-			int newX = t.GetX() + moveAmount.GetX();
-			int newY = t.GetY() + moveAmount.GetY();
+			legalMove = false;
+			break;
+		}
 
-			// check if new position is outside of tilemap
-			if (newX < 0 || newX >= 20 || newY < 0 || newY >= 12)
+		// check if new position is occupied by another wall
+		if (m_tileLayout[newY][newX] == 'X')
+		{
+			// check if that wall is part of the wall we're moving
+			bool partOfSameWall = false;
+			for (const CVector& otherWall : wallList[selectedWall].tiles)
+			{
+				// if the wall is part of the wall we're moving
+				if (otherWall.GetX() == newX && otherWall.GetY() == newY)
+				{
+					partOfSameWall = true;
+					break;
+				}
+			}
+
+			// if the wall is not part of the wall we're moving, then it is another wall in our way, so we can't move there
+			if (partOfSameWall == false)
 			{
 				legalMove = false;
 				break;
 			}
+		}
+	}
 
-			// check if new position is occupied by another wall
-			if (m_tileLayout[newY][newX] == 'X')
+	// code for actually moving my walls
+	if (legalMove == true)
+	{
+		// code for changing the tiles within wallList
+		// create a vector for the wall sprites, so we find all the sprites first before we move them, to prevent errors occuring when selecting a tile and moving the mouse into itself
+		vector<CSprite*> wallSprites;
+
+		// find all sprites
+		for (const CVector& t : wallList[selectedWall].tiles)
+		{
+			CVector expectedPos = CVector(t.GetX() * 64 + 32, t.GetY() * 64 + 32);
+			for (CSprite* wallSprite : m_tiles)
 			{
-				// check if that wall is part of the wall we're moving
-				bool partOfSameWall = false;
-				for (CVector otherWall : wallList[selectedWall].tiles)
+				if (wallSprite->GetPos() == expectedPos)
 				{
-					// if the wall is part of the wall we're moving
-					if (otherWall.GetX() == newX && otherWall.GetY() == newY)
-					{
-						partOfSameWall = true;
-						break;
-					}
-				}
-
-				// if the wall is not part of the wall we're moving, then it is another wall in our way, so we can't move there
-				if (partOfSameWall == false)
-				{
-					legalMove = false;
+					wallSprites.push_back(wallSprite);
 					break;
 				}
 			}
 		}
+		// move all sprites
+		for (CSprite* wallSprite : wallSprites)
+		{
+			wallSprite->SetPosition(wallSprite->GetPosition() + moveAmount * 64);
+		}
 
-		// CODE FOR ACTUALLY MOVING THE WALL GOES HERE, TO DO WITH JUST THE WALL VARIABLES AND CSPRITE, NOT THE NODES YET, MAY NEED TO CREATE COPIES OF THE SPRITES???
-		// CAUSE THE NODES DON@T CHANGE UNTIL YOU RELEASE THE MOUSE BUTTON
+		// clear old wall
+		for (CVector t : wallList[selectedWall].tiles)
+		{
+			int tempX = t.GetX();
+			int tempY = t.GetY();
+			m_tileLayout[tempY][tempX] = ' ';
+		}
 
-
-
+		// set new wall
+		for (CVector& t : wallList[selectedWall].tiles)
+		{
+			t += moveAmount;
+			int tempX = t.GetX();
+			int tempY = t.GetY();
+			m_tileLayout[tempY][tempX] = 'X';
+		}
+		currentOffset = desiredOffset;
 	}
 }
 
 void CMyGame::OnLButtonDown(Uint16 x, Uint16 y)
+{
+	CVector mouseTile = CVector(x / 64, y / 64);
+
+	// find if you have right clicked on a wall tile
+	// loop through every wall in wallList
+	for (int i = 0; i < wallList.size(); i++)
+	{
+		// loop through every tile in that wall
+		for (const CVector& t : wallList[i].tiles)
+		{
+			// if the tile you clicked on is a tile in this wall
+			if (mouseTile == t)
+			{
+				// set the selected wall to the index in wallList to this wall, set movingWall to true to go into moving wall mode
+				selectedWall = i;
+				movingWall = true;
+
+				clickedWallTile = t;
+				currentOffset = CVector(0, 0);
+				return;
+			}
+		}
+	}
+}
+
+void CMyGame::OnLButtonUp(Uint16 x,Uint16 y)
+{
+	if (movingWall == true)
+	{
+		// update which nodes are disabled and enabled
+		for (int y = 0; y < 12; y++)
+		{
+			for (int x = 0; x < 20; x++)
+			{
+				int index = y * 20 + x;
+				if (m_tileLayout[y][x] == 'X')
+					m_graph[index].enabled = false;
+				else
+					m_graph[index].enabled = true;
+			}
+		}
+		movingWall = false;
+		selectedWall = -1;
+		UpdatePathfinding();
+	}
+}
+
+void CMyGame::OnRButtonDown(Uint16 x,Uint16 y)
 {
 	CVector v(x, y);	// destination
 
@@ -449,85 +633,12 @@ void CMyGame::OnLButtonDown(Uint16 x, Uint16 y)
 	// Place the Pumpkin at the clicked position
 	m_pumpkin.SetPosition(v);
 
-	// find the first node: the closest to the NPC
-	vector<NODE>::iterator iFirst = min_element(m_graph.begin(), m_graph.end(), [this](NODE& n1, NODE& n2)->bool {
-		
-		// if a node is disabled, it loses the comparison
-		if (!n1.enabled) return false;
-		if (!n2.enabled) return true;
-		
-		return Distance(n1.pos, m_npc.GetPos()) < Distance(n2.pos, m_npc.GetPos());
-		});
-	int nFirst = iFirst - m_graph.begin();
-
-	// find the last node: the closest to the destination
-	vector<NODE>::iterator iLast = min_element(m_graph.begin(), m_graph.end(), [v](NODE& n1, NODE& n2)->bool {
-		
-		// if a node is disabled, it loses the comparison
-		if (!n1.enabled) return false;
-		if (!n2.enabled) return true;
-
-		return Distance(n1.pos, v) < Distance(n2.pos, v);
-		});
-	int nLast = iLast - m_graph.begin();
-
-	// check if both iLast and IFirst are enabled
-	if (!iFirst->enabled && !iLast->enabled)
-		return;
-
-
-	// remove the current way points and reset the NPC
-	if (!m_waypoints.empty())
-	{
-		m_waypoints.clear();
-		m_npc.SetVelocity(0, 0);
-	}
-
-	// call the path finding algorithm to complete the waypoints
-	vector<int> path;
-	if (PathFind(m_graph, nFirst, nLast, path))
-	{
-		for (int i : path)
-			m_waypoints.push_back(m_graph[i].pos);
-		m_waypoints.push_back(v);
-	}
-}
-
-void CMyGame::OnLButtonUp(Uint16 x,Uint16 y)
-{
-}
-
-void CMyGame::OnRButtonDown(Uint16 x,Uint16 y)
-{
-	int xTile = x / 64;
-	int yTile = y / 64;
-	int index = 0;
-	for (WALL w : wallList)
-	{
-		if (!w.isMoveable)
-			continue;
-
-		int wx = w.tiles[0].GetX();
-		int wy = w.tiles[0].GetY();
-
-		if (wx == xTile && wy == yTile)
-		{
-			movingWall = true;
-			selectedWall = index;
-			break;
-		}
-		else
-			index++;
-	}
+	// pathfinding
+	UpdatePathfinding();
 }
 
 void CMyGame::OnRButtonUp(Uint16 x,Uint16 y)
 {
-	if (movingWall == true)
-	{
-		movingWall = false;
-		selectedWall = -1;
-	}
 }
 
 void CMyGame::OnMButtonDown(Uint16 x,Uint16 y)

@@ -20,7 +20,6 @@ struct NODE
 
 struct WALL
 {
-	bool isMoveable;	// whether this wall can move or not
 	vector<CVector> tiles;	// which tiles belong to this wall
 };
 
@@ -30,19 +29,23 @@ class CMyGame : public CGame
 	CSprite m_pumpkin;				// Pumpkin
 	CSpriteList m_tiles;			// Tiles
 	CSpriteList m_nodes;			// Nodes
-	static char *m_tileLayout[12];	// Tiles layout
+	static char m_tileLayout[12][21];	// Tiles layout
 
 	vector<NODE> m_graph;
 	list<CVector> m_waypoints;
 
 	bool movingWall;
 	int selectedWall;
-	CSprite* wallSprite;
+	CVector clickedWallTile;
+	CVector currentOffset;
 	vector<WALL> wallList;
 
 public:
 	CMyGame(void);
 	~CMyGame(void);
+
+	// my functions
+	void UpdatePathfinding();
 
 	// Per-Frame Callback Funtions (must be implemented!)
 	virtual void OnUpdate();
