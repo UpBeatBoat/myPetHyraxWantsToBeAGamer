@@ -11,12 +11,6 @@
 
 
 /* Moevable wall notes
-* Create variables for when in dragging mode and for which tile is being dragged and a CSprite* variable for the wall sprite
-* Create a wall struct, which says whether a wall is draggable and which tiles belong to that wall
-* When right clicking, check which tile mouse is over, if over draggable wall, set dragging mode to on, set which tile is being dragged
-* On mouse move, if dragging and making sure it's the correct mouse button held, find tile mouse is over, check if tile is empty, if empty move wall
-* When right mouse button released, set dragging mode off, set tile being dragged to -1, enable and disable appropriate nodes
-* Testing dropping the wall on top of the creature?
 * Extra Task - Priority is like a maybe add if I have time - If wall dropped on spider, move spider out of wall, position depending on which wall is closest to spider - Could check which tile spider is on when wall is placed. If tile is a wall, can do a check to see which side of the wall the spider is closest, ignoring wall of that tile that connect to another wall.
 */
 
@@ -29,7 +23,7 @@ char CMyGame::m_tileLayout[12][21] =
 	"X      XXX         X",
 	"X                  X",
 	"X                  X",
-	"X                  X",
+	"X        XX        X",
 	"X                  X",
 	"X           X      X",
 	"X           X      X",
@@ -172,6 +166,12 @@ void CMyGame::OnDraw(CGraphics* g)
 // one time initialisation
 void CMyGame::OnInitialize()
 {
+	// place pumpkin
+	m_pumpkin.SetPos(CVector(224, 416));
+
+	// set player pos
+	m_npc.SetPos(CVector(1120, 352));
+
 	// Create Nodes
 
 	int i = 0;
@@ -476,6 +476,7 @@ void CMyGame::OnMouseMove(Uint16 x,Uint16 y,Sint16 relx,Sint16 rely,bool bLeft,b
 	CVector mouseTile(x/64, y/64);
 	CVector moveAmount;
 	CVector desiredOffset;
+	CVector pumpkinTile = CVector((int)m_pumpkin.GetX() / 64, (int)m_pumpkin.GetY() / 64);
 
 	// check if you're moving a wall or not
 	if (!movingWall)
@@ -499,6 +500,13 @@ void CMyGame::OnMouseMove(Uint16 x,Uint16 y,Sint16 relx,Sint16 rely,bool bLeft,b
 
 		// check if new position is outside of tilemap, or one of the outer tiles part of the non moveable walls
 		if (newX <= 0 || newX >= 19 || newY <= 0 || newY >= 11)
+		{
+			legalMove = false;
+			break;
+		}
+
+		// check if new position is on the same tile as the pumkin
+		if (newX == pumpkinTile.GetX() && newY == pumpkinTile.GetY())
 		{
 			legalMove = false;
 			break;
