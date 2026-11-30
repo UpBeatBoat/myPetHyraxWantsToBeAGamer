@@ -38,14 +38,20 @@ class CMyGame : public CGame
 	int selectedWall;
 	CVector clickedWallTile;
 	CVector currentOffset;
+
+	CSprite startScreen;
+	CSprite endScreen;
 	vector<WALL> wallList;
+
+	float gameTimer;
+	float finalTime;
+
+	// my functions
+	void UpdatePathfinding();
 
 public:
 	CMyGame(void);
 	~CMyGame(void);
-
-	// my functions
-	void UpdatePathfinding();
 
 	// Per-Frame Callback Funtions (must be implemented!)
 	virtual void OnUpdate();

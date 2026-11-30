@@ -7,7 +7,8 @@
 // Make walls moveable
 // Make moved walls enable and disable appropriate nodes
 // Path smoothing
-// diagonal connections?
+// diagonal connections? - No I realise this would cause extra difficulty in my game and the spider would probably be able to go through certain wall corner placements
+// this is a tile based 
 
 
 /* Moevable wall notes
@@ -36,9 +37,9 @@ CMyGame::CMyGame(void) :
 	m_npc(544, 96, 64, 64, 0),
 	m_pumpkin(-100, -100, "Pumpkin22.png", CColor::White(), 0)
 {
-	m_npc.LoadAnimation("Spider64.png", "walk", CSprite::Sheet(4, 2).Col(0).From(0).To(1));
-	m_npc.LoadAnimation("Spider64.png", "idle", CSprite::Sheet(4, 2).Col(2).From(0).To(1));
-	m_npc.SetAnimation("idle", 4);
+	m_npc.LoadAnimation("hyrax.png", "walk", CSprite::Sheet(4, 2).Col(0).From(0).To(1));
+	m_npc.LoadAnimation("hyrax.png", "idle", CSprite::Sheet(4, 2).Col(2).From(0).To(1));
+	m_npc.SetAnimation("idle", 2);
 
 	// create graph structure - nodes 
 	// using a loop, to create a node in the middle of every tile
@@ -119,34 +120,61 @@ CMyGame::~CMyGame(void)
 
 void CMyGame::OnUpdate()
 {
-	Uint32 t = GetTime();
-
-	// NPC: follow the waypoints
-	if (!m_waypoints.empty())
+	if (IsMenuMode())
 	{
-		// If NPC not moving, start moving to the first waypoint
-		if (m_npc.GetSpeed() < 1)
+		if (IsKeyDown(SDLK_h))
 		{
-			m_npc.SetSpeed(200);
-			m_npc.SetAnimation("walk");
-			m_npc.SetDirection(m_waypoints.front() - m_npc.GetPosition());
-			m_npc.SetRotation(m_npc.GetDirection() - 90);
-		}
-
-		// Passed the waypoint?
-		CVector v = m_waypoints.front() - m_npc.GetPosition();
-		if (Dot(m_npc.GetVelocity(), v) < 0)
-		{
-			// Stop movement
-			m_waypoints.pop_front();
-			if (m_waypoints.empty())
-				m_npc.SetAnimation("idle");
-			m_npc.SetVelocity(0, 0);
-			m_npc.SetRotation(0);
+			startScreen.ClearImage();
+			StartGame();	// exits the menu mode and starts the game mode
 		}
 	}
-	
-	m_npc.Update(t);
+	if (!IsMenuMode()&&!IsGameOverMode()) // if not in menu mode
+	{
+		Uint32 t = GetTime();
+		gameTimer = t;
+
+		// check if you have lost the game
+		if (m_npc.HitTest(&m_pumpkin))
+		{
+			finalTime = gameTimer;
+			GameOver();
+		}
+
+		// NPC: follow the waypoints
+		if (!m_waypoints.empty())
+		{
+			// If NPC not moving, start moving to the first waypoint
+			if (m_npc.GetSpeed() < 1)
+			{
+				m_npc.SetSpeed(200);
+				if(m_npc.GetCurrentAnimation() != "walk")
+					m_npc.SetAnimation("walk", 4);
+				m_npc.SetDirection(m_waypoints.front() - m_npc.GetPosition());
+				m_npc.SetRotation(m_npc.GetDirection() - 90);
+			}
+
+			// Passed the waypoint?
+			CVector v = m_waypoints.front() - m_npc.GetPosition();
+			if (Dot(m_npc.GetVelocity(), v) < 0)
+			{
+				// Stop movement
+				m_waypoints.pop_front();
+				if (m_waypoints.empty())
+				{
+					m_npc.SetAnimation("idle", 2);
+					m_npc.SetVelocity(0, 0);
+					m_npc.SetRotation(0);
+				}
+				else
+				{
+					m_npc.SetDirection(m_waypoints.front() - m_npc.GetPosition());
+					m_npc.SetRotation(m_npc.GetDirection() - 90);
+				}
+			}
+		}
+
+		m_npc.Update(t);
+	}
 }
 
 void CMyGame::OnDraw(CGraphics* g)
@@ -154,10 +182,17 @@ void CMyGame::OnDraw(CGraphics* g)
 	for (NODE n : m_graph)
 		for (CONNECTION c : n.conlist)
 			g->DrawLine(n.pos, m_graph[c.nEnd].pos, CColor::Black());
-	m_nodes.for_each(&CSprite::Draw, g);
+	//m_nodes.for_each(&CSprite::Draw, g);
 	m_tiles.for_each(&CSprite::Draw, g);
 	m_pumpkin.Draw(g);
 	m_npc.Draw(g);
+
+	*g << font(28) << color(CColor::Blue()) << xy(480, 743) << "Timer: " << (int)(gameTimer / 60000) << " minutes " << (int)((gameTimer / 1000) - (((int)(gameTimer / 60000)) * 60)) << " seconds";
+
+	endScreen.Draw(g);
+	startScreen.Draw(g);
+	if(IsGameOverMode())
+		*g << font(40) << color(CColor::Red()) << center << top << "You defended your gaming setup for:\n" << (int)(finalTime / 60000) << " minutes " << (int)((finalTime / 1000) - (((int)(finalTime / 60000)) * 60)) << " seconds";
 }
 
 /////////////////////////////////////////////////////
@@ -166,6 +201,12 @@ void CMyGame::OnDraw(CGraphics* g)
 // one time initialisation
 void CMyGame::OnInitialize()
 {
+	// set my start and end screens
+	startScreen.LoadImage("startScreen.png");
+	startScreen.SetPos(640, 384);
+	endScreen.LoadImageW("endScreen.png");
+	endScreen.SetPos(640, 384);
+
 	// place pumpkin
 	m_pumpkin.SetPos(CVector(224, 416));
 
@@ -426,13 +467,18 @@ void CMyGame::UpdatePathfinding()
 // use this function to prepare a menu or a welcome screen
 void CMyGame::OnDisplayMenu()
 {
-	StartGame();	// exits the menu mode and starts the game mode
+	startScreen.SetImage("startScreen.png");
+	
+	endScreen.ClearImage();
+	gameTimer = 0;
+	finalTime = 0;
 }
 
 // called when a new game is started
 // as a second phase after a menu or a welcome screen
 void CMyGame::OnStartGame()
 {
+	UpdatePathfinding();
 }
 
 // called when a new level started - first call for nLevel = 1
@@ -443,6 +489,7 @@ void CMyGame::OnStartLevel(Sint16 nLevel)
 // called when the game is over
 void CMyGame::OnGameOver()
 {
+	endScreen.SetImage("endScreen.png");
 }
 
 // one time termination code
