@@ -3,19 +3,6 @@
 
 #pragma warning (disable: 4244)
 
-// NOTES FOR FUTURE ME
-// Make walls moveable
-// Make moved walls enable and disable appropriate nodes
-// Path smoothing
-// diagonal connections? - No I realise this would cause extra difficulty in my game and the spider would probably be able to go through certain wall corner placements
-// this is a tile based 
-
-
-/* Moevable wall notes
-* Extra Task - Priority is like a maybe add if I have time - If wall dropped on spider, move spider out of wall, position depending on which wall is closest to spider - Could check which tile spider is on when wall is placed. If tile is a wall, can do a check to see which side of the wall the spider is closest, ignoring wall of that tile that connect to another wall.
-*/
-
-
 char CMyGame::m_tileLayout[12][21] =
 {
 	// each tile is 64x64 pixels
@@ -35,7 +22,7 @@ char CMyGame::m_tileLayout[12][21] =
 
 CMyGame::CMyGame(void) :
 	m_npc(544, 96, 64, 64, 0),
-	m_pumpkin(-100, -100, "Pumpkin22.png", CColor::White(), 0)
+	m_pumpkin(-100, -100, "gaming.png", 0)
 {
 	m_npc.LoadAnimation("hyrax.png", "walk", CSprite::Sheet(4, 2).Col(0).From(0).To(1));
 	m_npc.LoadAnimation("hyrax.png", "idle", CSprite::Sheet(4, 2).Col(2).From(0).To(1));
@@ -120,10 +107,41 @@ CMyGame::~CMyGame(void)
 
 void CMyGame::OnUpdate()
 {
+	// if you're in game over mode, every few seconds a hyrax sound will play
+	if (IsGameOverMode())
+	{
+		speakTimer -= GetDeltaTime() / 1000.0f;
+		if (speakTimer <= 0)
+		{
+			// 1% chance the hyrax will do a murloc impression
+			if (rand() % 100 == 0)
+			{
+				hyraxSound.Play("Mrglglr.wav");
+			}
+			else // 99% chance it just plays a random hyrax sound
+			{
+				int randNum = rand() % 5;
+				if(randNum == 0)
+					hyraxSound.Play("Awa.wav");
+				else if (randNum == 1)
+					hyraxSound.Play("Awawa.wav");
+				else if (randNum == 2)
+					hyraxSound.Play("WaAwawa.wav");
+				else if (randNum == 3)
+					hyraxSound.Play("wa.wav");
+				else
+					hyraxSound.Play("Wah.wav");
+			}
+			// reset the speak timer, hyrax makes a sound every 5-10 seconds
+			speakTimer = 5 + rand() % 5;
+		}
+	}
+
 	if (IsMenuMode())
 	{
 		if (IsKeyDown(SDLK_h))
 		{
+			hyraxSound.Play("wa.wav");
 			startScreen.ClearImage();
 			StartGame();	// exits the menu mode and starts the game mode
 		}
@@ -136,7 +154,9 @@ void CMyGame::OnUpdate()
 		// check if you have lost the game
 		if (m_npc.HitTest(&m_pumpkin))
 		{
-			finalTime = gameTimer;
+			finalTime = gameTimer;	// set final time, this acts as your score, as you want to defend your gaming set up for as long as possible
+			hyraxSound.Play("Awawa.wav");
+			speakTimer = 5 + rand() % 5;
 			GameOver();
 		}
 
@@ -179,20 +199,24 @@ void CMyGame::OnUpdate()
 
 void CMyGame::OnDraw(CGraphics* g)
 {
-	for (NODE n : m_graph)
-		for (CONNECTION c : n.conlist)
-			g->DrawLine(n.pos, m_graph[c.nEnd].pos, CColor::Black());
+	floorList.for_each(&CSprite::Draw, g);
+	//for (NODE n : m_graph)
+		//for (CONNECTION c : n.conlist)
+			//g->DrawLine(n.pos, m_graph[c.nEnd].pos, CColor::Black());
 	//m_nodes.for_each(&CSprite::Draw, g);
 	m_tiles.for_each(&CSprite::Draw, g);
 	m_pumpkin.Draw(g);
 	m_npc.Draw(g);
 
-	*g << font(28) << color(CColor::Blue()) << xy(480, 743) << "Timer: " << (int)(gameTimer / 60000) << " minutes " << (int)((gameTimer / 1000) - (((int)(gameTimer / 60000)) * 60)) << " seconds";
+	*g << font(28) << color(CColor::White()) << xy(480, 743) << "Timer: " << (int)(gameTimer / 60000) << " minutes " << (int)((gameTimer / 1000) - (((int)(gameTimer / 60000)) * 60)) << " seconds";
 
 	endScreen.Draw(g);
 	startScreen.Draw(g);
-	if(IsGameOverMode())
-		*g << font(40) << color(CColor::Red()) << center << top << "You defended your gaming setup for:\n" << (int)(finalTime / 60000) << " minutes " << (int)((finalTime / 1000) - (((int)(finalTime / 60000)) * 60)) << " seconds";
+	if (IsGameOverMode())
+	{
+		*g << font(60) << color(CColor::Blue()) << center << top << "You defended your gaming setup for:\n" << (int)(finalTime / 60000) << " minutes " << (int)((finalTime / 1000) - (((int)(finalTime / 60000)) * 60)) << " seconds";
+		*g << font(60) << color(CColor::Red()) << center << bottom << "Press F2 to restart";
+	}
 }
 
 /////////////////////////////////////////////////////
@@ -222,6 +246,16 @@ void CMyGame::OnInitialize()
 		s << i++;
 		m_nodes.push_back(new CSpriteOval(n.pos, 12, CColor::White(), CColor::Black(), 0));
 		m_nodes.push_back(new CSpriteText(n.pos, "arial.ttf", 14, s.str(), CColor::Black(), 0));
+	}
+
+	// Create floor
+	for (int y = 0; y < 12; y++)	// loop through every tile, the tile map is 12 tiles tall
+	{
+		for (int x = 0; x < 20; x++)	// loop through every tile, the tile map is 20 tiles wide
+		{
+			CSprite* floorTile = new CSprite(x * 64.f + 32.f, y * 64.f + 32.f, "floorTile.bmp", GetTime());
+			floorList.push_back(floorTile);
+		}
 	}
 
 	// Create Tiles
@@ -467,11 +501,17 @@ void CMyGame::UpdatePathfinding()
 // use this function to prepare a menu or a welcome screen
 void CMyGame::OnDisplayMenu()
 {
-	startScreen.SetImage("startScreen.png");
+	startScreen.SetImage("startScreen.png");	// set the start screen image
 	
-	endScreen.ClearImage();
+	endScreen.ClearImage();	// remove end screen image
+	// reset timers
 	gameTimer = 0;
 	finalTime = 0;
+
+	// set player pos
+	m_npc.SetPos(CVector(1120, 352));
+
+	
 }
 
 // called when a new game is started
@@ -633,6 +673,9 @@ void CMyGame::OnLButtonDown(Uint16 x, Uint16 y)
 {
 	CVector mouseTile = CVector(x / 64, y / 64);
 
+	if (mouseTile.GetX() <= 0 || mouseTile.GetX() >= 19 || mouseTile.GetY() <= 0 || mouseTile.GetY() >= 11)
+		return;
+
 	// find if you have right clicked on a wall tile
 	// loop through every wall in wallList
 	for (int i = 0; i < wallList.size(); i++)
@@ -674,11 +717,35 @@ void CMyGame::OnLButtonUp(Uint16 x,Uint16 y)
 		movingWall = false;
 		selectedWall = -1;
 		UpdatePathfinding();
+
+		// if you place wall on hyrax, hyrax makes a sound
+		for (CSprite* wall : m_tiles)
+		{
+			if (wall->HitTest(&m_npc))
+			{
+				if (rand() % 100 == 0)
+				{
+					// 1% chance Brock's murlock impression will go off instead of an awawa
+					hyraxSound.Play("Mrglglr.wav");
+				}
+				else
+				{
+					int randNum = rand() % 3;
+					if (randNum == 0)
+						hyraxSound.Play("wa.wav");
+					else if (randNum==1)
+						hyraxSound.Play("WAH.wav");
+					else
+						hyraxSound.Play("Awa.wav");
+				}
+			}
+		}
 	}
 }
 
 void CMyGame::OnRButtonDown(Uint16 x,Uint16 y)
 {
+	/*	// CODE TO PLACE PUMPKIN ON RIGHT CLICK - USED FOR DEBUGGING
 	CVector v(x, y);	// destination
 
 	// check if the move is legal
@@ -690,6 +757,7 @@ void CMyGame::OnRButtonDown(Uint16 x,Uint16 y)
 
 	// pathfinding
 	UpdatePathfinding();
+	*/
 }
 
 void CMyGame::OnRButtonUp(Uint16 x,Uint16 y)

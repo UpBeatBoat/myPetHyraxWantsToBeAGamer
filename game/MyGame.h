@@ -45,6 +45,10 @@ class CMyGame : public CGame
 
 	float gameTimer;
 	float finalTime;
+	float speakTimer;
+
+	CSpriteList floorList;
+	CSoundPlayer hyraxSound;
 
 	// my functions
 	void UpdatePathfinding();
