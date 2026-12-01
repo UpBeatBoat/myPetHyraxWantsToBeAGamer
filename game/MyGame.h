@@ -26,7 +26,7 @@ struct WALL
 class CMyGame : public CGame
 {
 	CSprite m_npc;					// Spider
-	CSprite m_pumpkin;				// Pumpkin
+	CSprite m_gamingSetup;				// Pumpkin
 	CSpriteList m_tiles;			// Tiles
 	CSpriteList m_nodes;			// Nodes
 	static char m_tileLayout[12][21];	// Tiles layout

@@ -22,7 +22,7 @@ char CMyGame::m_tileLayout[12][21] =
 
 CMyGame::CMyGame(void) :
 	m_npc(544, 96, 64, 64, 0),
-	m_pumpkin(-100, -100, "gaming.png", 0)
+	m_gamingSetup(-100, -100, "gaming.png", 0)
 {
 	m_npc.LoadAnimation("hyrax.png", "walk", CSprite::Sheet(4, 2).Col(0).From(0).To(1));
 	m_npc.LoadAnimation("hyrax.png", "idle", CSprite::Sheet(4, 2).Col(2).From(0).To(1));
@@ -139,24 +139,25 @@ void CMyGame::OnUpdate()
 
 	if (IsMenuMode())
 	{
+		// if you are in the start menu, press h to start the game
 		if (IsKeyDown(SDLK_h))
 		{
-			hyraxSound.Play("wa.wav");
-			startScreen.ClearImage();
+			hyraxSound.Play("wa.wav");	// play sound effect
+			startScreen.ClearImage();	// remove start screen
 			StartGame();	// exits the menu mode and starts the game mode
 		}
 	}
-	if (!IsMenuMode()&&!IsGameOverMode()) // if not in menu mode
+	if (!IsMenuMode()&&!IsGameOverMode()) // if not in menu mode or game over mode - Game is running
 	{
 		Uint32 t = GetTime();
 		gameTimer = t;
 
-		// check if you have lost the game
-		if (m_npc.HitTest(&m_pumpkin))
+		// check if you have lost the game - creature has reached objective
+		if (m_npc.HitTest(&m_gamingSetup))
 		{
 			finalTime = gameTimer;	// set final time, this acts as your score, as you want to defend your gaming set up for as long as possible
 			hyraxSound.Play("Awawa.wav");
-			speakTimer = 5 + rand() % 5;
+			speakTimer = 5 + rand() % 5;	// set speak timer, as when on the game over screen, random sounds will play at random intervals
 			GameOver();
 		}
 
@@ -179,6 +180,7 @@ void CMyGame::OnUpdate()
 			{
 				// Stop movement
 				m_waypoints.pop_front();
+				// only stop if waypoints is empty, because if not, walk animation is reset everytime the creature walks over a node
 				if (m_waypoints.empty())
 				{
 					m_npc.SetAnimation("idle", 2);
@@ -200,18 +202,21 @@ void CMyGame::OnUpdate()
 void CMyGame::OnDraw(CGraphics* g)
 {
 	floorList.for_each(&CSprite::Draw, g);
+	// code for drawing the nodes and connections - hidden for the actual game - used for debugging
 	//for (NODE n : m_graph)
 		//for (CONNECTION c : n.conlist)
 			//g->DrawLine(n.pos, m_graph[c.nEnd].pos, CColor::Black());
 	//m_nodes.for_each(&CSprite::Draw, g);
 	m_tiles.for_each(&CSprite::Draw, g);
-	m_pumpkin.Draw(g);
+	m_gamingSetup.Draw(g);
 	m_npc.Draw(g);
 
 	*g << font(28) << color(CColor::White()) << xy(480, 743) << "Timer: " << (int)(gameTimer / 60000) << " minutes " << (int)((gameTimer / 1000) - (((int)(gameTimer / 60000)) * 60)) << " seconds";
 
 	endScreen.Draw(g);
 	startScreen.Draw(g);
+
+	// if game over show the following text
 	if (IsGameOverMode())
 	{
 		*g << font(60) << color(CColor::Blue()) << center << top << "You defended your gaming setup for:\n" << (int)(finalTime / 60000) << " minutes " << (int)((finalTime / 1000) - (((int)(finalTime / 60000)) * 60)) << " seconds";
@@ -232,13 +237,12 @@ void CMyGame::OnInitialize()
 	endScreen.SetPos(640, 384);
 
 	// place pumpkin
-	m_pumpkin.SetPos(CVector(224, 416));
+	m_gamingSetup.SetPos(CVector(224, 416));
 
 	// set player pos
 	m_npc.SetPos(CVector(1120, 352));
 
 	// Create Nodes
-
 	int i = 0;
 	for (NODE n : m_graph)
 	{
@@ -253,12 +257,13 @@ void CMyGame::OnInitialize()
 	{
 		for (int x = 0; x < 20; x++)	// loop through every tile, the tile map is 20 tiles wide
 		{
+			// for every tile, create a floor tile on the tile
 			CSprite* floorTile = new CSprite(x * 64.f + 32.f, y * 64.f + 32.f, "floorTile.bmp", GetTime());
 			floorList.push_back(floorTile);
 		}
 	}
 
-	// Create Tiles
+	// Create Wall Tiles
 	for (int y = 0; y < 12; y++)
 		for (int x = 0; x < 20; x++)
 		{
@@ -317,6 +322,7 @@ void CMyGame::OnInitialize()
 	int dx[] = { 0, 0, -1, 1 };
 	int dy[] = { 1, -1, 0, 0 };
 
+	// loop through every tile
 	for (int y = 0; y<12; y++)
 		for (int x = 0; x < 20; x++)
 		{
@@ -451,7 +457,7 @@ bool PathFind(vector<NODE>& graph, int nStart, int nGoal, vector<int>& path)
 
 void CMyGame::UpdatePathfinding()
 {
-	CVector v = m_pumpkin.GetPos();
+	CVector v = m_gamingSetup.GetPos();
 
 	// find the first node: the closest to the NPC
 	vector<NODE>::iterator iFirst = min_element(m_graph.begin(), m_graph.end(), [this](NODE& n1, NODE& n2)->bool {
@@ -504,14 +510,15 @@ void CMyGame::OnDisplayMenu()
 	startScreen.SetImage("startScreen.png");	// set the start screen image
 	
 	endScreen.ClearImage();	// remove end screen image
+
+	// resetting parts of the game, so everything works correctly when a new game is requested (F2 pressed)
+
 	// reset timers
 	gameTimer = 0;
 	finalTime = 0;
 
 	// set player pos
 	m_npc.SetPos(CVector(1120, 352));
-
-	
 }
 
 // called when a new game is started
@@ -563,7 +570,7 @@ void CMyGame::OnMouseMove(Uint16 x,Uint16 y,Sint16 relx,Sint16 rely,bool bLeft,b
 	CVector mouseTile(x/64, y/64);
 	CVector moveAmount;
 	CVector desiredOffset;
-	CVector pumpkinTile = CVector((int)m_pumpkin.GetX() / 64, (int)m_pumpkin.GetY() / 64);
+	CVector pumpkinTile = CVector((int)m_gamingSetup.GetX() / 64, (int)m_gamingSetup.GetY() / 64);
 
 	// check if you're moving a wall or not
 	if (!movingWall)
@@ -725,7 +732,7 @@ void CMyGame::OnLButtonUp(Uint16 x,Uint16 y)
 			{
 				if (rand() % 100 == 0)
 				{
-					// 1% chance Brock's murlock impression will go off instead of an awawa
+					// 1% chance Brock's murloc impression will go off instead of an awawa
 					hyraxSound.Play("Mrglglr.wav");
 				}
 				else
@@ -753,7 +760,7 @@ void CMyGame::OnRButtonDown(Uint16 x,Uint16 y)
 		return;	// cannot go into wall
 
 	// Place the Pumpkin at the clicked position
-	m_pumpkin.SetPosition(v);
+	m_gamingSetup.SetPosition(v);
 
 	// pathfinding
 	UpdatePathfinding();
